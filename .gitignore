@@ -48,3 +48,6 @@ delete.py
 
 # Dev testing storage directories
 dev-v-*/
+
+# Documentation (local only)
+docs/
