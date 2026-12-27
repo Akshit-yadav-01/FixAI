@@ -1,0 +1,20 @@
+# Node.js & Electron
+electron/node_modules/
+node_modules/
+npm-debug.log*
+
+# Build & Portable Tools
+dist/
+build/
+tools/
+*.exe
+*.msi
+*.zip
+
+# Python caches & local state
+__pycache__/
+*.py[cod]
+*.db
+*.db-wal
+*.db-shm
+.ipc_secret

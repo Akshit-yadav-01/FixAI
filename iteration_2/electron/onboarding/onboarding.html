@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en" class="theme-black">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FixAI Setup</title>
+  <link rel="stylesheet" href="onboarding.css" />
+</head>
+<body class="theme-black">
+  <div class="wizard-shell">
+    <header class="wizard-header">
+      <div class="brand">FixAI</div>
+      <div class="step-indicators" aria-label="Setup Progress">
+        <span class="step-dot active" data-step="1">1. Theme</span>
+        <span class="step-dot" data-step="2">2. Safety</span>
+        <span class="step-dot" data-step="3">3. Engine</span>
+        <span class="step-dot" data-step="4">4. Configure</span>
+      </div>
+    </header>
+
+    <main class="wizard-body">
+      <!-- Page 1: Theme Selection (FIRST!) -->
+      <section class="wizard-page active" id="page-1">
+        <h1>Choose Your Appearance</h1>
+        <p class="subtitle">Select a theme. Changes apply immediately across FixAI.</p>
+        <div class="theme-grid">
+          <button type="button" class="theme-card" data-theme="light">
+            <span class="swatch swatch-light"></span>
+            <span class="card-title">Light</span>
+            <span class="card-meta">#f5f5f7 / #ffffff</span>
+          </button>
+          <button type="button" class="theme-card" data-theme="grey">
+            <span class="swatch swatch-grey"></span>
+            <span class="card-title">Grey</span>
+            <span class="card-meta">#2a2a2a / #3a3a3a</span>
+          </button>
+          <button type="button" class="theme-card" data-theme="black">
+            <span class="swatch swatch-black"></span>
+            <span class="card-title">Black OLED</span>
+            <span class="card-meta">#000000 / #111111</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- Page 2: Terms of Use & System Safety Notice -->
+      <section class="wizard-page" id="page-2">
+        <h1>Terms of Use &amp; System Safety</h1>
+        <p class="subtitle">Review FixAI's autonomous Windows troubleshooting safeguards before continuing.</p>
+        <div class="safety-box">
+          <ul>
+            <li><strong>Pre-Generated Rollbacks:</strong> State-modifying repairs require a validated pre-repair snapshot and rollback script before execution.</li>
+            <li><strong>Static &amp; Semantic Guardrails:</strong> Catastrophic disk, volume, and bootloader commands are blocked prior to execution.</li>
+            <li><strong>Credential Isolation:</strong> API keys are stored solely in Windows Credential Manager and never written to logs or prompts.</li>
+            <li><strong>Human-in-the-Loop Control:</strong> You can pause at any safe checkpoint and steer or abort the diagnostic plan.</li>
+          </ul>
+        </div>
+        <label class="consent-row" id="terms-row">
+          <input type="checkbox" id="terms-checkbox" />
+          <span>I accept the Terms of Use and Safety Notice</span>
+        </label>
+        <p class="inline-error hidden" id="terms-error">
+          Please accept the Terms of Use and Safety Notice to continue.
+        </p>
+      </section>
+
+      <!-- Page 3: Select AI Engine Mode -->
+      <section class="wizard-page" id="page-3">
+        <h1>Select AI Engine Mode</h1>
+        <p class="subtitle">FixAI detected your system hardware to determine eligible engines.</p>
+        <div class="hardware-summary" id="hardware-summary">
+          Detecting RAM, GPU, and 64-bit VRAM...
+        </div>
+        <div class="engine-grid">
+          <label class="engine-card selected" data-mode="cloud">
+            <input type="radio" name="engine-mode" value="cloud" checked />
+            <div class="engine-title">Cloud AI (BYOK)</div>
+            <div class="engine-desc">Connects to Google Gemini, OpenAI, Anthropic, Groq, DeepSeek, OpenRouter, or Mistral via models.dev.</div>
+          </label>
+          <label class="engine-card" data-mode="external_local">
+            <input type="radio" name="engine-mode" value="external_local" />
+            <div class="engine-title">External Local Server</div>
+            <div class="engine-desc">Connects directly to your existing Ollama, LM Studio, or LocalAI OpenAI-compatible server.</div>
+          </label>
+          <label class="engine-card" id="offline-engine-card" data-mode="builtin_offline">
+            <input type="radio" name="engine-mode" value="builtin_offline" id="offline-radio" />
+            <div class="engine-title">Built-in 100% Offline AI</div>
+            <div class="engine-desc">Managed llama.cpp runtime with Ed25519-verified GGUF weights. Zero external software needed.</div>
+            <div class="engine-gate-note hidden" id="offline-gate-note">
+              Requires 16 GB+ RAM. Please use Cloud AI or External Local Server.
+            </div>
+          </label>
+        </div>
+      </section>
+
+      <!-- Page 4: Configure AI & Web Search -->
+      <section class="wizard-page" id="page-4">
+        <h1>Configure AI &amp; Web Search</h1>
+        <p class="subtitle">Enter credentials and run a live 1-token smoke test before launching FixAI.</p>
+
+        <div id="config-cloud" class="config-panel">
+          <label class="field">
+            <span>Cloud Provider (models.dev)</span>
+            <select id="cloud-provider"></select>
+          </label>
+          <label class="field">
+            <span>Model</span>
+            <select id="cloud-model"></select>
+          </label>
+          <label class="field">
+            <span>API Key</span>
+            <input type="password" id="cloud-api-key" placeholder="Stored in Windows Credential Manager" />
+          </label>
+        </div>
+
+        <div id="config-external" class="config-panel hidden">
+          <label class="field">
+            <span>Local Server Endpoint</span>
+            <input type="text" id="external-url" value="http://localhost:11434/v1" />
+          </label>
+          <label class="field">
+            <span>Model Name</span>
+            <input type="text" id="external-model" placeholder="e.g. qwen2.5-coder:7b" />
+          </label>
+          <label class="field">
+            <span>Optional Bearer Token</span>
+            <input type="password" id="external-api-key" placeholder="Leave blank if unauthenticated" />
+          </label>
+        </div>
+
+        <div id="config-offline" class="config-panel hidden">
+          <div class="offline-tier-info" id="offline-tier-info">
+            Recommended Tier: vram_4gb
+          </div>
+          <div class="offline-size-info" id="offline-size-info">
+            Download Size: -- GB (Ed25519 + SHA-256 Verified)
+          </div>
+          <div class="laptop-warning hidden" id="laptop-warning">
+            Laptop battery detected. Plug in your AC adapter for optimal local inference performance.
+          </div>
+          <label class="field">
+            <span>Model Storage Directory</span>
+            <div class="storage-row">
+              <input type="text" id="offline-storage-dir" placeholder="%LOCALAPPDATA%\FixAI\models" />
+              <button type="button" class="btn btn-secondary" id="btn-browse-storage">Browse...</button>
+            </div>
+          </label>
+          <div class="offline-actions">
+            <button type="button" class="btn btn-primary" id="btn-download-offline">
+              Download &amp; Verify Model
+            </button>
+          </div>
+          <div class="offline-progress-wrap hidden" id="offline-progress-wrap">
+            <progress id="offline-progress-bar" max="100" value="0"></progress>
+            <div class="offline-progress-text" id="offline-progress-text">Waiting...</div>
+          </div>
+        </div>
+
+        <div class="tavily-box">
+          <div class="tavily-header">
+            <strong>Tavily Web Search (Optional)</strong>
+            <a href="#" id="tavily-link">Get Free API Key</a>
+          </div>
+          <label class="field">
+            <span>Tavily API Key</span>
+            <input type="password" id="tavily-key" placeholder="tvly-..." />
+          </label>
+          <label class="consent-row">
+            <input type="checkbox" id="disable-web-search" />
+            <span>Disable Web Search (Run local system diagnostics only)</span>
+          </label>
+        </div>
+
+        <div class="smoke-banner hidden" id="smoke-banner"></div>
+      </section>
+    </main>
+
+    <footer class="wizard-footer">
+      <button type="button" class="btn btn-secondary hidden" id="btn-back">Back</button>
+      <div class="spacer"></div>
+      <button type="button" class="btn btn-primary" id="btn-next">Next</button>
+      <button type="button" class="btn btn-primary hidden" id="btn-launch">Launch FixAI</button>
+    </footer>
+  </div>
+
+  <script src="onboarding.js"></script>
+</body>
+</html>

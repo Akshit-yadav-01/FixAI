@@ -1,0 +1,19 @@
+{
+  "name": "fixai-desktop",
+  "version": "0.1.0",
+  "description": "FixAI: Autonomous Windows Troubleshooting Agent Desktop Shell",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "prebuild": "powershell -ExecutionPolicy Bypass -File prepare_python.ps1",
+    "build": "electron-builder --win"
+  },
+  "dependencies": {
+    "electron": "^31.0.0",
+    "electron-updater": "^6.3.0",
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "electron-builder": "^25.0.0"
+  }
+}

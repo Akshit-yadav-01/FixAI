@@ -1,0 +1,13 @@
+body.theme-light {
+  --bg: #f5f5f7;
+  --surface: #ffffff;
+  --surface-alt: #ebebef;
+  --border: #d4d4dc;
+  --text: #18181b;
+  --muted: #52525b;
+  --bubble-user: #e5e5e5;
+  --bubble-agent: #d0d0d0;
+  --accent: #2563eb;
+  --terminal-bg: #1e1e24;
+  --terminal-text: #f3f4f6;
+}

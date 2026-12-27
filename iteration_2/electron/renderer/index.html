@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FixAI</title>
+  <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="themes/light.css" />
+  <link rel="stylesheet" href="themes/grey.css" />
+  <link rel="stylesheet" href="themes/black.css" />
+</head>
+<body class="theme-black">
+  <!-- Custom Window Title Bar -->
+  <header class="titlebar">
+    <div class="titlebar-left">
+      <button type="button" id="btn-sidebar" class="icon-btn" title="Session History" aria-label="Session History">&#9776;</button>
+      <span class="app-title" id="session-title">FixAI</span>
+    </div>
+    <div class="titlebar-right">
+      <button type="button" id="btn-settings" class="icon-btn" title="Settings" aria-label="Settings">&#9881;</button>
+      <button type="button" id="win-min" class="icon-btn win-ctrl" title="Minimize" aria-label="Minimize">&#9472;</button>
+      <button type="button" id="win-max" class="icon-btn win-ctrl" title="Maximize" aria-label="Maximize">&#9633;</button>
+      <button type="button" id="win-close" class="icon-btn win-ctrl close-btn" title="Close" aria-label="Close">&#10005;</button>
+    </div>
+  </header>
+
+  <div id="close-banner" class="close-banner hidden"></div>
+  <div id="update-banner" class="update-banner hidden">
+    <span id="update-banner-text">A new version of FixAI is available.</span>
+    <div class="update-banner-actions">
+      <button type="button" id="btn-upd-now" class="btn-small btn-accent">Update Now</button>
+      <button type="button" id="btn-upd-bg" class="btn-small">Download in Background</button>
+      <button type="button" id="btn-upd-optout" class="btn-small">Do Not Show Again</button>
+      <button type="button" id="btn-upd-cancel" class="btn-small">Cancel</button>
+    </div>
+  </div>
+
+  <!-- Slide-out Session History Drawer -->
+  <aside id="sidebar-drawer" class="sidebar-drawer hidden" aria-label="Session History">
+    <div class="sidebar-header">
+      <strong>Sessions</strong>
+      <button type="button" id="btn-new-session" class="btn-small">+ New</button>
+    </div>
+    <ul id="sessions-list" class="sessions-list"></ul>
+    <div class="sidebar-footer">
+      <button type="button" id="btn-sidebar-settings" class="sidebar-settings-btn">
+        <span class="sidebar-settings-icon" aria-hidden="true">&#9881;</span>
+        <span>Settings</span>
+      </button>
+    </div>
+  </aside>
+
+  <!-- Main Dual-Panel Workbench -->
+  <div class="main-split">
+    <!-- Left Panel: Conversation -->
+    <section class="panel-left" id="spotlight-chat">
+      <div class="panel-header">
+        <span class="panel-label">CONVERSATION</span>
+        <span class="status-pill status-idle" id="status-pill">&#9679; Ready</span>
+      </div>
+
+      <div id="chat-messages" class="chat-messages"></div>
+
+      <div id="chat-action-dock" class="chat-action-dock hidden">
+        <div id="chat-action-prompt" class="chat-action-prompt"></div>
+        <div id="chat-action-buttons" class="chat-action-buttons"></div>
+      </div>
+
+      <div class="chat-composer">
+        <textarea
+          id="chat-input"
+          rows="2"
+          placeholder="Describe your PC issue or type steering guidance..."
+        ></textarea>
+        <button
+          type="button"
+          id="btn-action"
+          class="btn-action state-send-disabled"
+          disabled
+          aria-label="Send or Stop"
+        >
+          &#9654; Send
+        </button>
+      </div>
+    </section>
+
+    <!-- Right Panel: Workbench / Hypotheses / Collected Info -->
+    <section class="panel-right" id="spotlight-workbench">
+      <nav class="tab-bar" role="tablist">
+        <button type="button" class="tab-btn active" data-tab="workbench" role="tab">WORKBENCH</button>
+        <button type="button" class="tab-btn" data-tab="hypotheses" id="tab-hyp-btn" role="tab">
+          HYPOTHESIS &amp; SOLUTIONS (<span id="hyp-count">0</span>)
+        </button>
+        <button type="button" class="tab-btn" data-tab="collected" id="tab-info-btn" role="tab">
+          COLLECTED INFO (<span id="info-count">0</span>)
+        </button>
+      </nav>
+
+      <!-- Tab 1: Workbench -->
+      <div class="tab-pane active" id="pane-workbench">
+        <div class="workbench-scroll">
+          <div class="hypothesis-card" id="current-hypothesis-card">
+            <div class="card-kicker">&#128161; CURRENT HYPOTHESIS</div>
+            <div id="current-hypothesis-text" class="hypothesis-text">
+              Waiting to start diagnostics...
+            </div>
+          </div>
+          <div id="timeline-steps" class="timeline-steps"></div>
+        </div>
+      </div>
+
+      <!-- Tab 2: Hypothesis & Solutions -->
+      <div class="tab-pane" id="pane-hypotheses">
+        <div class="pill-toolbar">
+          <label class="pill-switch">
+            <span>Expand Hypotheses</span>
+            <input type="checkbox" id="toggle-expand-hyp" />
+            <span class="pill-track"></span>
+          </label>
+          <label class="pill-switch">
+            <span>Expand Solutions</span>
+            <input type="checkbox" id="toggle-expand-sol" />
+            <span class="pill-track"></span>
+          </label>
+          <label class="pill-switch">
+            <span>Expand Results</span>
+            <input type="checkbox" id="toggle-expand-res" />
+            <span class="pill-track"></span>
+          </label>
+        </div>
+        <div id="hypotheses-tree" class="tree-container"></div>
+      </div>
+
+      <!-- Tab 3: Collected Information -->
+      <div class="tab-pane" id="pane-collected">
+        <div class="pill-toolbar">
+          <label class="pill-switch">
+            <span>Show Results</span>
+            <input type="checkbox" id="toggle-show-results" />
+            <span class="pill-track"></span>
+          </label>
+          <label class="pill-switch">
+            <span>Show Code &amp; Output</span>
+            <input type="checkbox" id="toggle-show-code" />
+            <span class="pill-track"></span>
+          </label>
+        </div>
+        <div id="collected-list" class="tree-container"></div>
+      </div>
+
+      <div class="resume-bar hidden" id="resume-bar">
+        <button type="button" id="btn-resume-changes" class="btn-resume btn-resume-changes hidden">
+          &#9989; Resume Agent with Changes
+        </button>
+        <button type="button" id="btn-resume-only" class="btn-resume btn-resume-without">
+          &#9655; Resume Agent without Changes
+        </button>
+      </div>
+    </section>
+  </div>
+
+  <!-- Global Footer -->
+  <footer class="global-footer">
+    AI can make mistakes. Verify critical actions before proceeding.
+  </footer>
+
+  <!-- Settings Modal -->
+  <div id="settings-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Settings">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2>Settings</h2>
+        <button type="button" id="btn-close-settings" class="icon-btn">&#10005;</button>
+      </div>
+      <div class="modal-body">
+        <div class="settings-tabs">
+          <button type="button" class="settings-tab active" data-stab="engine">AI Engine</button>
+          <button type="button" class="settings-tab" data-stab="appearance">Appearance</button>
+          <button type="button" class="settings-tab" data-stab="search">Web Search</button>
+          <button type="button" class="settings-tab" data-stab="updates">Updates</button>
+          <button type="button" class="settings-tab" data-stab="legal">About &amp; Legal</button>
+          <button type="button" class="settings-tab" data-stab="tutorial">Tutorial</button>
+          <button type="button" class="settings-tab" data-stab="feedback">Feedback</button>
+        </div>
+        <div class="settings-content">
+          <div class="settings-pane active" id="stab-engine">
+            <label class="field">
+              <span>Execution Mode</span>
+              <select id="set-mode">
+                <option value="cloud">Cloud AI (BYOK)</option>
+                <option value="external_local">External Local Server</option>
+                <option value="builtin_offline" id="set-mode-offline-opt">Built-in Offline (llama.cpp)</option>
+              </select>
+              <span id="set-offline-gate-note" class="muted hidden" style="color:#ef4444;">
+                Requires 16 GB+ RAM. Please use Cloud AI or External Local Server.
+              </span>
+            </label>
+            <div id="set-cloud-group">
+              <label class="field">
+                <span>Cloud Provider (models.dev)</span>
+                <select id="set-cloud-provider"></select>
+              </label>
+              <label class="field">
+                <span>Model</span>
+                <select id="set-cloud-model"></select>
+              </label>
+            </div>
+            <div id="set-external-group" class="hidden">
+              <label class="field">
+                <span>Local Server Endpoint</span>
+                <div class="row-actions">
+                  <input type="text" id="set-external-url" style="flex:1;" placeholder="http://localhost:11434/v1" />
+                  <button type="button" id="btn-detect-external" class="btn-small">Detect Local</button>
+                </div>
+              </label>
+              <label class="field">
+                <span>Model</span>
+                <input type="text" id="set-external-model" list="set-external-models-list" placeholder="qwen2.5-coder:7b" />
+                <datalist id="set-external-models-list"></datalist>
+              </label>
+            </div>
+            <div id="set-offline-group" class="hidden">
+              <div id="set-offline-tier-info" class="muted" style="margin-bottom:8px;">
+                Managed Built-in Offline AI (llama.cpp)
+              </div>
+              <label class="field">
+                <span>Model Storage Directory</span>
+                <div class="row-actions">
+                  <input type="text" id="set-offline-storage" style="flex:1;" placeholder="%LOCALAPPDATA%\FixAI\models" />
+                  <button type="button" id="btn-set-browse-offline" class="btn-small">Browse...</button>
+                </div>
+              </label>
+              <div class="row-actions" style="margin-bottom:8px;">
+                <button type="button" id="btn-set-download-offline" class="btn-small">Download &amp; Verify Model</button>
+                <span id="set-offline-dl-status" class="muted"></span>
+              </div>
+            </div>
+            <div id="set-key-group">
+              <label class="field">
+                <span>API Key / Token <span id="set-masked-key" class="muted"></span></span>
+                <input type="password" id="set-api-key" placeholder="Enter new key or leave blank to keep stored key" />
+              </label>
+            </div>
+            <div class="row-actions">
+              <button type="button" id="btn-settings-smoke" class="btn-small btn-accent">Test &amp; Save</button>
+              <button type="button" id="btn-clear-api-key" class="btn-small">Clear Key</button>
+              <span id="settings-smoke-status" class="muted"></span>
+            </div>
+          </div>
+
+          <div class="settings-pane" id="stab-appearance">
+            <div class="theme-radio-group">
+              <label class="theme-preview-card">
+                <input type="radio" name="settings-theme" value="light" />
+                <span class="theme-swatch theme-swatch-light"></span>
+                <span><strong>Light</strong><br /><span class="muted">#f5f5f7</span></span>
+              </label>
+              <label class="theme-preview-card">
+                <input type="radio" name="settings-theme" value="grey" />
+                <span class="theme-swatch theme-swatch-grey"></span>
+                <span><strong>Grey</strong><br /><span class="muted">#2a2a2a</span></span>
+              </label>
+              <label class="theme-preview-card">
+                <input type="radio" name="settings-theme" value="black" />
+                <span class="theme-swatch theme-swatch-black"></span>
+                <span><strong>Black OLED</strong><br /><span class="muted">#000000</span></span>
+              </label>
+            </div>
+          </div>
+
+          <div class="settings-pane" id="stab-search">
+            <div class="row-actions" style="justify-content:space-between;margin-bottom:8px;">
+              <strong>Tavily Web Search</strong>
+              <a href="#" id="set-tavily-link">Get Free API Key (tavily.com)</a>
+            </div>
+            <label class="field">
+              <span>Tavily API Key <span id="set-tavily-masked" class="muted"></span></span>
+              <input type="password" id="set-tavily-key" placeholder="tvly-... (leave blank to keep stored key)" />
+            </label>
+            <label class="consent-inline" style="display:flex;align-items:center;gap:8px;margin-bottom:10px;">
+              <input type="checkbox" id="set-web-enabled" checked />
+              <span>Enable Tavily Web Search</span>
+            </label>
+            <div class="row-actions">
+              <button type="button" id="btn-save-search" class="btn-small btn-accent">Save Web Search</button>
+              <button type="button" id="btn-clear-tavily-key" class="btn-small">Clear Key</button>
+              <span id="set-search-status" class="muted"></span>
+            </div>
+          </div>
+
+          <div class="settings-pane" id="stab-updates">
+            <div class="row-actions">
+              <button type="button" id="btn-check-updates" class="btn-small">Check for Updates</button>
+              <button type="button" id="btn-check-model" class="btn-small">Check for Better Offline Model</button>
+              <button type="button" id="btn-upgrade-offline-model" class="btn-small btn-accent hidden">Upgrade Offline Model</button>
+            </div>
+            <p id="update-status-text" class="muted">Up to date.</p>
+            <p id="update-cooldown-text" class="muted"></p>
+            <p id="offline-model-update-text" class="muted"></p>
+          </div>
+
+          <div class="settings-pane" id="stab-legal">
+            <p><strong>FixAI Desktop</strong> — Windows Autonomous Troubleshooting Agent</p>
+            <p class="muted">All scripts undergo pre-execution static guardrails and pre-repair rollback validation.</p>
+            <div class="row-actions" style="margin:10px 0;">
+              <a href="#" id="link-privacy-policy">Privacy Policy</a>
+              <span>•</span>
+              <a href="#" id="link-terms-of-use">Terms of Use</a>
+            </div>
+            <p id="legal-consent-meta" class="muted">Terms Version: 1.0</p>
+          </div>
+
+          <div class="settings-pane" id="stab-tutorial">
+            <p>Replay the 6-step interactive spotlight walkthrough of the FixAI Workbench.</p>
+            <button type="button" id="btn-play-tutorial" class="btn-small">Play Tutorial</button>
+          </div>
+
+          <div class="settings-pane" id="stab-feedback">
+            <p>Send diagnostic feedback via your default browser (zero API keys or credentials included).</p>
+            <button type="button" id="btn-send-feedback" class="btn-small">Open Feedback Form</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 6-Step Spotlight Tutorial Overlay -->
+  <div id="tutorial-overlay" class="tutorial-overlay hidden">
+    <div id="tutorial-spotlight" class="tutorial-spotlight hidden"></div>
+    <div id="tutorial-card" class="tutorial-card">
+      <div class="tutorial-step" id="tutorial-step-label">Step 1 of 6</div>
+      <h3 id="tutorial-title">Chat Area</h3>
+      <p id="tutorial-desc"></p>
+      <div class="tutorial-actions">
+        <button type="button" id="btn-tutorial-skip" class="btn-small">Skip Tutorial</button>
+        <button type="button" id="btn-tutorial-next" class="btn-small btn-accent">Next</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="buttons.js"></script>
+  <script src="chat.js"></script>
+  <script src="workbench.js"></script>
+  <script src="hypotheses.js"></script>
+  <script src="collected-info.js"></script>
+  <script src="sidebar.js"></script>
+  <script src="tutorial.js"></script>
+  <script src="settings.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

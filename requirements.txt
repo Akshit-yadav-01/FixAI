@@ -1,0 +1,7 @@
+langgraph
+pydantic
+python-dotenv
+langchain-google-genai
+langsmith
+langchain-community
+sqlite3

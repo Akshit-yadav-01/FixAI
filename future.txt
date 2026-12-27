@@ -1,0 +1,21 @@
+add ConvertTo-Json in powersheel
+
+add powershell version also
+
+ask 4 information before going to hypothesis
+
+add after diy to ask would you like to get it solved by the agent
+
+add in hypothesis, solution that no other different hypothesis or solutions can be formed and to end the process or generate new hypothesis.
+
+can add encrption to store data also - https://docs.langchain.com/oss/python/langgraph/checkpointers#encryption
+
+have a look at this for error https://docs.langchain.com/oss/python/langgraph/fault-tolerance
+
+System.Management.Automation.Language.Parser in security nodes
+
+add ask user for restart 
+
+add history for all the regeneration such that they do not get stuck in a loop
+
+no diagnosis found. would you like to check more hypothesis if restarting is allowed or would you like to run a generic solution as they work a lot of time like restarting driver etc. 

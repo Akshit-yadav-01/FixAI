@@ -1,0 +1,67 @@
+{
+  "appId": "com.fixai.desktop",
+  "productName": "FixAI",
+  "directories": {
+    "output": "../dist"
+  },
+  "files": [
+    "main.js",
+    "preload.js",
+    "onboarding/**/*",
+    "renderer/**/*",
+    "package.json"
+  ],
+  "extraResources": [
+    {
+      "from": "../backend",
+      "to": "backend"
+    },
+    {
+      "from": "../config",
+      "to": "config"
+    },
+    {
+      "from": "../main.py",
+      "to": "main.py"
+    },
+    {
+      "from": "../requirements.txt",
+      "to": "requirements.txt"
+    },
+    {
+      "from": "../python",
+      "to": "python",
+      "filter": ["**/*"]
+    },
+    {
+      "from": "../../.venv/Lib/site-packages",
+      "to": "python/Lib/site-packages",
+      "filter": ["**/*", "!**/__pycache__/**"]
+    }
+  ],
+  "publish": [
+    {
+      "provider": "github",
+      "owner": "Akshit-yadav-01",
+      "repo": "FixAI"
+    }
+  ],
+  "win": {
+    "target": [
+      {
+        "target": "nsis",
+        "arch": ["x64"]
+      }
+    ],
+    "requestedExecutionLevel": "requireAdministrator",
+    "verifyUpdateCodeSignature": true,
+    "publisherName": ["Akshit-yadav-01", "FixAI"]
+  },
+  "nsis": {
+    "oneClick": false,
+    "perMachine": true,
+    "allowToChangeInstallationDirectory": true,
+    "createDesktopShortcut": true,
+    "createStartMenuShortcut": true
+  }
+}

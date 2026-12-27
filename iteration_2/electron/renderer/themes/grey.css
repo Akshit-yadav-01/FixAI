@@ -1,0 +1,13 @@
+body.theme-grey {
+  --bg: #2a2a2a;
+  --surface: #3a3a3a;
+  --surface-alt: #323238;
+  --border: #4e4e58;
+  --text: #f4f4f5;
+  --muted: #b4b4be;
+  --bubble-user: #3a3a42;
+  --bubble-agent: #2a2a32;
+  --accent: #3b82f6;
+  --terminal-bg: #18181d;
+  --terminal-text: #e4e4e7;
+}
