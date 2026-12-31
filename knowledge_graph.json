@@ -1,0 +1,32 @@
+{
+  "repo": "FixAI (python version)",
+  "active_backend": "iteration_2/backend",
+  "target_pr_branch": "python_fixes",
+  "pr_policy": "never push directly to main; push to python_fixes and open a PR into main",
+  "modules": [
+    {"id": "server", "path": "iteration_2/backend/server.py", "role": "Loopback WebSocket IPC server, Bearer + Origin auth, .ipc_secret ACL/0600, workflow coordination", "depends_on": ["protocol", "db", "graph", "conversation_handler", "llm_factory", "llama_manager", "models_dev_manager", "offline_manifest_verifier", "external_llm_manager", "runner"]},
+    {"id": "protocol", "path": "iteration_2/backend/protocol.py", "role": "WSEnvelope and IPC event constants/schemas", "depends_on": []},
+    {"id": "state", "path": "iteration_2/backend/state.py", "role": "TroubleshooterState, ConversationDelta, build_security_auditor_inputs", "depends_on": []},
+    {"id": "graph", "path": "iteration_2/backend/graph.py", "role": "LangGraph diagnostic workflow and conditional edges", "depends_on": ["nodes", "state"]},
+    {"id": "nodes", "path": "iteration_2/backend/nodes.py", "role": "Diagnostic/repair nodes and 5 fail-closed security auditors (NO steering notes)", "depends_on": ["state", "guardrails", "runner", "llm_factory", "hardware", "credentials", "db"]},
+    {"id": "guardrails", "path": "iteration_2/backend/guardrails.py", "role": "Backtick-normalized regex scanner for banned, write, and external-exposure commands (Windows + Linux)", "depends_on": []},
+    {"id": "runner", "path": "iteration_2/backend/runner.py", "role": "Watchdog executor, Win32 Job Object / Unix PGID, ACL/0600, secret redaction, curly-quote escaping", "depends_on": ["guardrails", "db"]},
+    {"id": "db", "path": "iteration_2/backend/db.py", "role": "SQLite WAL manager, crash-lock, strict path-traversal-safe cleanup_session_artifacts", "depends_on": []},
+    {"id": "conversation_handler", "path": "iteration_2/backend/conversation_handler.py", "role": "Single-pass steering chat delta extractor", "depends_on": ["db", "llm_factory", "state"]},
+    {"id": "credentials", "path": "iteration_2/backend/credentials.py", "role": "Windows Credential Manager keyring wrapper", "depends_on": []},
+    {"id": "hardware", "path": "iteration_2/backend/hardware.py", "role": "Hardware detection and 16 GB RAM offline gate", "depends_on": []},
+    {"id": "llm_factory", "path": "iteration_2/backend/llm_factory.py", "role": "LangChain model factory with HTTPS non-loopback validation and smoke tests", "depends_on": ["credentials", "external_llm_manager", "models_dev_manager"]},
+    {"id": "external_llm_manager", "path": "iteration_2/backend/external_llm_manager.py", "role": "HTTPS/loopback/SSRF URL validator and local OpenAI-compatible prober", "depends_on": ["credentials"]},
+    {"id": "models_dev_manager", "path": "iteration_2/backend/models_dev_manager.py", "role": "models.dev catalog cache and fallback loader", "depends_on": []},
+    {"id": "llama_manager", "path": "iteration_2/backend/llama_manager.py", "role": "Loopback llama-server supervisor (--host=/--port=/--api-key= filtered, Unix session isolation)", "depends_on": ["db", "offline_manifest_verifier", "runner"]},
+    {"id": "offline_manifest_verifier", "path": "iteration_2/backend/offline_manifest_verifier.py", "role": "HTTPS-only Ed25519 manifest verifier, SHA-256 downloader, Zip-Slip protection, size caps", "depends_on": ["db", "hardware"]}
+  ],
+  "security_invariants": [
+    "No user_steering_notes or user suggestions passed to any security auditor",
+    "All 5 security auditors fail closed on exceptions or guardrail failures",
+    "cleanup_session_artifacts blocks '.', '..', '..' substrings and checks resolved parent containment",
+    "External exposure / port-opening commands require last-resort justification and re-close commands",
+    "llama_manager strips equals-syntax --host=/--port=/--api-key= and -b/--bind overrides",
+    "Non-loopback HTTP API keys and link-local metadata SSRF URLs are rejected"
+  ]
+}
