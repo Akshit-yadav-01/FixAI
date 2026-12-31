@@ -51,6 +51,29 @@ def get_default_db_path() -> Path:
     return get_app_data_dir() / "fixai.db"
 
 
+def is_safe_thread_id(thread_id: str) -> bool:
+    """Return True only when thread_id is a strict single path component without traversal."""
+    return bool(
+        thread_id
+        and thread_id not in (".", "..")
+        and ".." not in thread_id
+        and re.fullmatch(r"[A-Za-z0-9._-]+", thread_id)
+    )
+
+
+def _remove_child_dir_strict(parent: Path, child_name: str) -> None:
+    target = parent / child_name
+    if not target.exists():
+        return
+    try:
+        canon_parent = parent.resolve(strict=True)
+        canon_target = target.resolve(strict=True)
+    except OSError:
+        return
+    if canon_target != canon_parent and canon_parent in canon_target.parents:
+        shutil.rmtree(canon_target, ignore_errors=True)
+
+
 def cleanup_session_artifacts(
     thread_id: str,
     *,
@@ -58,21 +81,17 @@ def cleanup_session_artifacts(
     program_data_dir: Optional[Path] = None,
 ) -> None:
     """Remove per-session %LOCALAPPDATA%\\FixAI\\sessions\\<id> and %ProgramData%\\FixAI\\staging\\<id>."""
-    if not thread_id or not re.fullmatch(r"[A-Za-z0-9._-]+", thread_id):
+    if not is_safe_thread_id(thread_id):
         return
     data_root = Path(session_base_dir) if session_base_dir is not None else get_app_data_dir()
-    session_dir = data_root / "sessions" / thread_id
-    if session_dir.exists():
-        shutil.rmtree(session_dir, ignore_errors=True)
+    _remove_child_dir_strict(data_root / "sessions", thread_id)
 
     pd_root = (
         Path(program_data_dir)
         if program_data_dir is not None
         else Path(os.environ.get("ProgramData", "C:\\ProgramData")) / "FixAI"
     )
-    t3_dir = pd_root / "staging" / thread_id
-    if t3_dir.exists():
-        shutil.rmtree(t3_dir, ignore_errors=True)
+    _remove_child_dir_strict(pd_root / "staging", thread_id)
 
 
 class DatabaseManager:
@@ -83,14 +102,24 @@ class DatabaseManager:
         self._initialized = False
 
     def ensure_parent_dir(self) -> None:
-        """Create the database parent directory if it does not exist."""
+        """Create the database parent directory with owner-only permissions on POSIX."""
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
+        if os.name != "nt":
+            try:
+                os.chmod(self.db_path.parent, 0o700)
+            except OSError:
+                pass
 
     @contextmanager
     def connect(self) -> Iterator[sqlite3.Connection]:
         """Yield a configured SQLite connection with WAL mode and busy timeout."""
         self.ensure_parent_dir()
         conn = sqlite3.connect(str(self.db_path), timeout=5.0, isolation_level=None)
+        if os.name != "nt":
+            try:
+                os.chmod(self.db_path, 0o600)
+            except OSError:
+                pass
         conn.row_factory = sqlite3.Row
         try:
             conn.execute("PRAGMA busy_timeout=5000;")
