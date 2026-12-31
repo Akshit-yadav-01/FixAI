@@ -1,6 +1,8 @@
 """Client manager for user-managed external local LLM servers (Ollama, LM Studio, LocalAI)."""
 
+import ipaddress
 from typing import Any, Dict, List, Optional
+from urllib.parse import urlparse
 
 import httpx
 from langchain_openai import ChatOpenAI
@@ -14,12 +16,48 @@ DEFAULT_EXTERNAL_ENDPOINTS: Dict[str, str] = {
 }
 
 
-def normalize_base_url(base_url: str) -> str:
-    """Normalize an OpenAI-compatible external local base URL."""
-    cleaned = base_url.strip().rstrip("/")
+def is_loopback_host(host: str) -> bool:
+    """Return True if host is localhost or a loopback IP address."""
+    h = host.strip().strip("[]").lower()
+    if h in ("localhost", "127.0.0.1", "::1"):
+        return True
+    try:
+        return ipaddress.ip_address(h).is_loopback
+    except ValueError:
+        return False
+
+
+def validate_outbound_url(raw_url: str, *, allow_http_loopback: bool = True) -> str:
+    """Validate HTTP(S) outbound URL, blocking cleartext non-loopback and metadata SSRF."""
+    cleaned = raw_url.strip().rstrip("/")
     if not cleaned:
-        raise ValueError("External local base_url must not be empty.")
+        raise ValueError("Outbound URL must not be empty.")
+    parsed = urlparse(cleaned)
+    scheme = (parsed.scheme or "").lower()
+    if scheme not in ("http", "https"):
+        raise ValueError(f"Disallowed URL scheme '{scheme}'; only http/https are allowed.")
+    if parsed.username is not None or parsed.password is not None:
+        raise ValueError("Embedded URL credentials (user:pass@host) are not allowed.")
+    host = (parsed.hostname or "").strip().lower()
+    if not host:
+        raise ValueError("URL host must not be empty.")
+    if host in ("0.0.0.0", "::"):
+        raise ValueError(f"Wildcard host '{host}' is not allowed for outbound requests.")
+    try:
+        ip = ipaddress.ip_address(host)
+        if ip.is_link_local or ip.is_unspecified:
+            raise ValueError(f"Blocked link-local/metadata/unspecified IP: {ip}")
+    except ValueError as exc:
+        if "Blocked link-local" in str(exc):
+            raise
+    if scheme == "http" and not (allow_http_loopback and is_loopback_host(host)):
+        raise ValueError(f"Refusing cleartext http:// to non-loopback host '{host}'; use https://.")
     return cleaned
+
+
+def normalize_base_url(base_url: str) -> str:
+    """Normalize and validate an OpenAI-compatible external local base URL."""
+    return validate_outbound_url(base_url, allow_http_loopback=True)
 
 
 def _build_auth_headers(api_key: Optional[str]) -> Dict[str, str]:

@@ -15,7 +15,7 @@ from langchain_openai import ChatOpenAI
 from pydantic import BaseModel
 
 from backend.credentials import get_api_key
-from backend.external_llm_manager import ExternalLLMManager
+from backend.external_llm_manager import ExternalLLMManager, validate_outbound_url
 from backend.models_dev_manager import DEFAULT_PROVIDER_BASE_URLS, ModelsDevManager
 
 _TModel = TypeVar("_TModel", bound=BaseModel)
@@ -165,6 +165,8 @@ def get_chat_model(
         thinking_kwargs, include_temp, _ = _build_thinking_and_temp(pid, model_name, temperature)
 
         if pid == "google":
+            if any(ch in model_name for ch in ("/", "?", "#", "\\")) or ".." in model_name:
+                raise ValueError(f"Invalid Google model name '{model_name}'.")
             kwargs: Dict[str, Any] = {
                 "model": model_name,
                 "google_api_key": resolved_key,
@@ -186,10 +188,13 @@ def get_chat_model(
             if include_temp:
                 kwargs["temperature"] = temperature
             return ChatAnthropic(**kwargs)
+        safe_base_url: Optional[str] = None
+        if resolved_url:
+            safe_base_url = validate_outbound_url(resolved_url, allow_http_loopback=False)
         kwargs = {
             "model": model_name,
             "api_key": resolved_key,
-            "base_url": resolved_url or None,
+            "base_url": safe_base_url,
             "request_timeout": 60.0,
             "max_retries": 2,
             **thinking_kwargs,

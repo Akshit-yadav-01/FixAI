@@ -108,8 +108,9 @@ class LlamaManager:
         self.active_model_path: Optional[Path] = None
 
     def get_server_executable(self) -> Path:
-        """Return path to llama-server.exe in runtime_dir."""
-        return self.runtime_dir / "llama-server.exe"
+        """Return path to llama-server binary in runtime_dir."""
+        name = "llama-server.exe" if sys.platform == "win32" else "llama-server"
+        return self.runtime_dir / name
 
     def build_launch_command(
         self,
@@ -145,8 +146,10 @@ class LlamaManager:
                     skip_next = False
                     continue
                 token = str(arg)
-                if token in ("-c", "--ctx-size", "-ngl", "--host", "--port", "--api-key", "-m"):
+                if token in ("-c", "--ctx-size", "-ngl", "--host", "--port", "--api-key", "-m", "-b", "--bind"):
                     skip_next = idx + 1 < len(extra_server_args)
+                    continue
+                if token.startswith(("-c=", "--ctx-size=", "-ngl=", "--host=", "--port=", "--api-key=", "-m=", "-b=", "--bind=")):
                     continue
                 cmd.append(token)
         return cmd
@@ -263,6 +266,7 @@ class LlamaManager:
             stderr=subprocess.DEVNULL,
             env=build_sanitized_env(),
             creationflags=creationflags,
+            start_new_session=(sys.platform != "win32"),
         )
         job = WindowsJobObject()
         if getattr(proc, "pid", None):

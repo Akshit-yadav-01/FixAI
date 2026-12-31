@@ -18,7 +18,11 @@ from websockets.http11 import Request, Response
 from backend.conversation_handler import ConversationHandler
 from backend.credentials import delete_api_key, get_api_key, get_masked_key, write_api_key
 from backend.db import DatabaseManager, get_default_db_path
-from backend.external_llm_manager import ExternalLLMManager
+from backend.external_llm_manager import (
+    ExternalLLMManager,
+    is_loopback_host,
+    validate_outbound_url,
+)
 from backend.graph import build_troubleshooter_graph, open_checkpointer
 from backend.hardware import detect_hardware
 from backend.llama_manager import (
@@ -217,9 +221,9 @@ class FixAIServer:
         )
         tmp_path = self.ipc_secret_path.with_suffix(".tmp")
         tmp_path.write_text(payload, encoding="utf-8")
+        _restrict_secret_acl(tmp_path)
         os.replace(tmp_path, self.ipc_secret_path)
-        if str(self.ipc_secret_path).startswith(str(get_program_data_dir())):
-            _restrict_secret_acl(self.ipc_secret_path)
+        _restrict_secret_acl(self.ipc_secret_path)
 
     async def start(self) -> int:
         """Initialize AsyncSqliteSaver, bind ws://127.0.0.1:<port>, and write .ipc_secret."""
@@ -238,6 +242,11 @@ class FixAIServer:
             on_event=self._on_runner_event,
         )
 
+        if not is_loopback_host(self.host) and os.environ.get("FIXAI_ALLOW_NON_LOOPBACK") != "1":
+            raise ValueError(
+                f"Refusing to bind FixAI WebSocket server to non-loopback host '{self.host}'. "
+                "Set FIXAI_ALLOW_NON_LOOPBACK=1 to override."
+            )
         self._server = await serve(
             self._handle_connection,
             host=self.host,
@@ -333,7 +342,20 @@ class FixAIServer:
     def _authenticate_upgrade(
         self, connection: ServerConnection, request: Request
     ) -> Optional[Response]:
-        """Validate `Authorization: Bearer <token>` on WebSocket HTTP Upgrade."""
+        """Validate Origin allowlist and `Authorization: Bearer <token>` on WebSocket HTTP Upgrade."""
+        origin = (request.headers.get("Origin") or "").strip().lower()
+        allowed_prefixes = (
+            "file://",
+            "app://",
+            "http://127.0.0.1",
+            "https://127.0.0.1",
+            "http://localhost",
+            "https://localhost",
+            "http://[::1]",
+            "https://[::1]",
+        )
+        if origin and origin != "null" and not origin.startswith(allowed_prefixes):
+            return connection.respond(HTTPStatus.FORBIDDEN, "Forbidden Origin\n")
         auth_header = request.headers.get("Authorization", "")
         expected = f"Bearer {self.token}"
         if not auth_header or not hmac.compare_digest(auth_header.strip(), expected):
@@ -1307,6 +1329,8 @@ class FixAIServer:
                 self.db_manager.set_config("execution_mode", parsed.mode)
                 self.db_manager.set_config("selected_provider", parsed.provider_id)
                 self.db_manager.set_config("selected_model", parsed.model)
+                if parsed.base_url and parsed.base_url.strip():
+                    validate_outbound_url(parsed.base_url, allow_http_loopback=True)
                 self.db_manager.set_config("external_endpoint_url", parsed.base_url)
                 self.db_manager.set_config(
                     "web_search_enabled", "true" if parsed.web_search_enabled else "false"

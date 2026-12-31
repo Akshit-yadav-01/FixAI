@@ -251,13 +251,17 @@ class OfflineManifestManager:
         return (data, False)
 
     def fetch_and_verify(self) -> ManifestLoadResult:
-        """Fetch remote manifest & signature, verify Ed25519 before caching, else fallback."""
+        """Fetch remote manifest & signature over HTTPS, verify Ed25519 before caching, else fallback."""
         try:
-            with httpx.Client(timeout=self.timeout_seconds) as client:
+            if not self.manifest_url.lower().startswith("https://") or not self.signature_url.lower().startswith("https://"):
+                raise ManifestVerificationError("Remote manifest and signature URLs must use https://.")
+            with httpx.Client(timeout=self.timeout_seconds, follow_redirects=False) as client:
                 m_resp = client.get(self.manifest_url)
                 m_resp.raise_for_status()
                 s_resp = client.get(self.signature_url)
                 s_resp.raise_for_status()
+                if len(m_resp.content) > 5 * 1024 * 1024 or len(s_resp.content) > 4096:
+                    raise ManifestVerificationError("Remote manifest or signature exceeds size cap.")
                 manifest_bytes = m_resp.content
                 signature_bytes = s_resp.content
 
@@ -434,6 +438,8 @@ async def download_and_verify_file(
     try:
         for url in urls:
             try:
+                if not str(url).lower().startswith("https://"):
+                    raise ValueError(f"Download URL must use https://: {url}")
                 downloaded = 0
                 with part_path.open("wb") as fh:
                     async with client.stream("GET", url) as resp:
@@ -546,6 +552,8 @@ async def download_offline_assets(
 
     # 1. Download & extract llama.cpp runtime archives (preferred + fallback)
     for b_name, part_name, meta in runtime_archives:
+        if ".." in b_name or "/" in b_name or "\\" in b_name:
+            raise ValueError(f"Invalid backend name '{b_name}'.")
         zip_dest = stage_root / f"llama-{b_name}-{part_name}.zip"
         await download_and_verify_file(
             [str(meta["url"])],
@@ -585,7 +593,8 @@ async def download_offline_assets(
         http_client=http_client,
     )
 
-    exe_path = Path(runtime_dir) / "llama-server.exe"
+    exe_name = "llama-server.exe" if os.name == "nt" else "llama-server"
+    exe_path = Path(runtime_dir) / exe_name
     return {
         "tier_id": tier_id,
         "backend": backends_to_stage[0],
