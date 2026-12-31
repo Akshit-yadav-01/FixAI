@@ -18,7 +18,7 @@ from pydantic import BaseModel, Field
 
 from backend.credentials import get_api_key
 from backend.db import cleanup_session_artifacts
-from backend.guardrails import check_script_guardrails
+from backend.guardrails import check_external_exposure, check_script_guardrails
 from backend.hardware import HardwareInfo, detect_hardware
 from backend.llm_factory import extract_message_text, invoke_structured_json
 from backend.offline_manifest_verifier import compute_file_sha256
@@ -505,12 +505,15 @@ async def security_issues_evidence(state: Evidence, config: RunnableConfig) -> D
         return {"security_issues": "; ".join(guardrail.violations)}
 
     if deps.llm is not None and not deps.mock_mode:
-        decision: SecurityAuditDecision = await _invoke_structured(
-            deps.llm,
-            SecurityAuditDecision,
-            "You audit read-only PowerShell diagnostic scripts. Reject any state mutation or unsafe command.",
-            f"Script:\n{state.code}",
-        )
+        try:
+            decision: SecurityAuditDecision = await _invoke_structured(
+                deps.llm,
+                SecurityAuditDecision,
+                "You audit read-only PowerShell diagnostic scripts. Reject any state mutation, port-opening, or unsafe command.",
+                f"Script:\n{state.code}",
+            )
+        except Exception as exc:
+            return {"security_issues": f"Evidence security audit failed ({exc}); failing closed."}
         if not decision.approved:
             return {"security_issues": decision.feedback or "Evidence script rejected by security audit"}
 
@@ -855,22 +858,39 @@ async def security_auditor(state: TroubleshooterState, config: RunnableConfig) -
         }
 
     tier = classify_rollback_tier(ps_code)
+    exposure = check_external_exposure(ps_code)
 
     if deps.llm is not None and not deps.mock_mode:
-        decision: SecurityAuditDecision = await _invoke_structured(
-            deps.llm,
-            SecurityAuditDecision,
-            (
-                "You are FixAI's security auditor. Evaluate the PowerShell script strictly on "
-                "security, unauthorized persistence, privilege escalation, and target validity. "
-                "Classify rollback_tier as 'surgical', 'network_watchdog', or 'servicing_reboot'."
-            ),
-            (
-                f"Target OS: {audit_inputs['os_name']}\n"
-                f"Known system facts: {audit_inputs['user_facts']}\n"
-                f"Script:\n{ps_code}"
-            ),
+        exposure_note = (
+            f"\nSTATIC EXPOSURE ALERT: {exposure.reasons}. Reject unless genuinely last resort "
+            "with minimal scope AND explicit paired re-close/re-harden commands."
+            if exposure.opens_external_surface
+            else ""
         )
+        try:
+            decision: SecurityAuditDecision = await _invoke_structured(
+                deps.llm,
+                SecurityAuditDecision,
+                (
+                    "You are FixAI's security auditor. Evaluate the script strictly on "
+                    "security, unauthorized persistence, privilege escalation, external exposure/open ports "
+                    "(reject unless last resort with paired re-close commands), and target validity. "
+                    "Classify rollback_tier as 'surgical', 'network_watchdog', or 'servicing_reboot'."
+                ),
+                (
+                    f"Target OS: {audit_inputs['os_name']}\n"
+                    f"Known system facts: {audit_inputs['user_facts']}\n"
+                    f"Script:\n{ps_code}{exposure_note}"
+                ),
+            )
+        except Exception as exc:
+            return {
+                "security_verdict": "rejected",
+                "security_feedback": f"Security auditor failed ({exc}); failing closed.",
+                "security_retries": state.security_retries + 1,
+                "ready_to_pause": True,
+                "paused_node": "security_auditor",
+            }
         if not decision.approved:
             return {
                 "security_verdict": "rejected",
@@ -881,6 +901,17 @@ async def security_auditor(state: TroubleshooterState, config: RunnableConfig) -
             }
         if decision.rollback_tier in ("surgical", "network_watchdog", "servicing_reboot"):
             tier = decision.rollback_tier
+    elif exposure.opens_external_surface and not deps.mock_mode:
+        return {
+            "security_verdict": "rejected",
+            "security_feedback": (
+                "External exposure / port-opening script blocked because no security auditor LLM is available: "
+                + "; ".join(exposure.reasons)
+            ),
+            "security_retries": state.security_retries + 1,
+            "ready_to_pause": True,
+            "paused_node": "security_auditor",
+        }
 
     return {
         "security_verdict": "approved",
@@ -975,12 +1006,21 @@ async def rollback_info_security_auditor(
 
     if deps.llm is not None and not deps.mock_mode and capture_script:
         audit_inputs = build_security_auditor_inputs(state, script=capture_script)
-        decision: SecurityAuditDecision = await _invoke_structured(
-            deps.llm,
-            SecurityAuditDecision,
-            "Audit this pre-repair snapshot capture script for harmful side effects.",
-            f"OS: {audit_inputs['os_name']}\nFacts: {audit_inputs['user_facts']}\nScript:\n{capture_script}",
-        )
+        try:
+            decision: SecurityAuditDecision = await _invoke_structured(
+                deps.llm,
+                SecurityAuditDecision,
+                "Audit this pre-repair snapshot capture script for harmful side effects or external exposure.",
+                f"OS: {audit_inputs['os_name']}\nFacts: {audit_inputs['user_facts']}\nScript:\n{capture_script}",
+            )
+        except Exception as exc:
+            return {
+                "rollback_info_retries": state.rollback_info_retries + 1,
+                "security_verdict": "rejected",
+                "security_feedback": f"Snapshot security audit failed ({exc}); failing closed.",
+                "ready_to_pause": True,
+                "paused_node": "rollback_info_security_auditor",
+            }
         if not decision.approved:
             return {
                 "rollback_info_retries": state.rollback_info_retries + 1,
@@ -1168,12 +1208,21 @@ async def rollback_security_auditor(
 
     if deps.llm is not None and not deps.mock_mode:
         audit_inputs = build_security_auditor_inputs(state, script=rb_code)
-        decision: SecurityAuditDecision = await _invoke_structured(
-            deps.llm,
-            SecurityAuditDecision,
-            "Audit this rollback script for safety and correctness.",
-            f"OS: {audit_inputs['os_name']}\nFacts: {audit_inputs['user_facts']}\nRollback:\n{rb_code}",
-        )
+        try:
+            decision: SecurityAuditDecision = await _invoke_structured(
+                deps.llm,
+                SecurityAuditDecision,
+                "Audit this rollback script for safety, correctness, and zero unnecessary exposure.",
+                f"OS: {audit_inputs['os_name']}\nFacts: {audit_inputs['user_facts']}\nRollback:\n{rb_code}",
+            )
+        except Exception as exc:
+            return {
+                "rollback_security_passed": False,
+                "rollback_gen_retries": state.rollback_gen_retries + 1,
+                "security_feedback": f"Rollback security audit failed ({exc}); failing closed.",
+                "ready_to_pause": True,
+                "paused_node": "rollback_security_auditor",
+            }
         if not decision.approved:
             return {
                 "rollback_security_passed": False,
@@ -1460,12 +1509,21 @@ async def verification_security_auditor(
 
     if deps.llm is not None and not deps.mock_mode and verif_code.strip():
         audit_inputs = build_security_auditor_inputs(state, script=verif_code)
-        decision: SecurityAuditDecision = await _invoke_structured(
-            deps.llm,
-            SecurityAuditDecision,
-            "Audit this read-only verification script for safety.",
-            f"OS: {audit_inputs['os_name']}\nFacts: {audit_inputs['user_facts']}\nScript:\n{verif_code}",
-        )
+        try:
+            decision: SecurityAuditDecision = await _invoke_structured(
+                deps.llm,
+                SecurityAuditDecision,
+                "Audit this read-only verification script for safety.",
+                f"OS: {audit_inputs['os_name']}\nFacts: {audit_inputs['user_facts']}\nScript:\n{verif_code}",
+            )
+        except Exception as exc:
+            return {
+                "verif_retries": state.verif_retries + 1,
+                "security_verdict": "rejected",
+                "security_feedback": f"Verification security audit failed ({exc}); failing closed.",
+                "ready_to_pause": True,
+                "paused_node": "verification_security_auditor",
+            }
         if not decision.approved:
             return {
                 "verif_retries": state.verif_retries + 1,

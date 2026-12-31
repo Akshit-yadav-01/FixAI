@@ -17,7 +17,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from pydantic import BaseModel, Field
 
-from backend.db import DatabaseManager, get_app_data_dir
+from backend.db import DatabaseManager, get_app_data_dir, is_safe_thread_id
 from backend.guardrails import assert_script_safe
 from backend.state import ConversationDelta, delta_to_state_patch
 
@@ -75,9 +75,22 @@ SECRET_REDACTION_PATTERNS = [
     re.compile(r"AIza[0-9A-Za-z_-]{20,}"),
     re.compile(r"tvly-[A-Za-z0-9_-]{12,}"),
     re.compile(r"gsk_[A-Za-z0-9_-]{12,}"),
+    re.compile(r"nvapi-[A-Za-z0-9_-]{12,}"),
     re.compile(r"lsv2_[A-Za-z0-9_-]{12,}"),
+    re.compile(r"(?i)(x-goog-api-key['\":\s=]+)[A-Za-z0-9._-]{8,}"),
     re.compile(r"(?i)(Bearer\s+)[A-Za-z0-9._-]{8,}"),
 ]
+
+
+def escape_ps_single_quoted(raw: str) -> str:
+    """Escape ASCII and Unicode PowerShell curly single-quote delimiters."""
+    return (
+        raw.replace("'", "''")
+        .replace("\u2018", "''")
+        .replace("\u2019", "''")
+        .replace("\u201a", "''")
+        .replace("\u201b", "''")
+    )
 
 
 class PhaseResult(BaseModel):
@@ -263,9 +276,10 @@ class WindowsJobObject:
 
 
 def get_session_dir(thread_id: str, base_dir: Optional[Path] = None) -> Path:
-    """Return %LOCALAPPDATA%\\FixAI\\sessions\\<thread_id>."""
+    """Return %LOCALAPPDATA%\\FixAI\\sessions\\<thread_id> safely without traversal."""
     root = base_dir if base_dir is not None else get_app_data_dir()
-    return Path(root) / "sessions" / thread_id
+    safe_id = thread_id if is_safe_thread_id(thread_id) else (re.sub(r"[^A-Za-z0-9_-]", "_", thread_id) or "invalid-session")
+    return Path(root) / "sessions" / safe_id
 
 
 _AGENT_LOGGER: Optional[logging.Logger] = None
@@ -486,8 +500,12 @@ async def run_phase_with_watchdog(
 
 
 def restrict_administrators_acl(path: Path, *, is_dir: bool = False) -> None:
-    """Restrict a file or directory DACL strictly to Administrators and SYSTEM on Windows."""
+    """Restrict DACL to Administrators/SYSTEM on Windows, or 0700/0600 on POSIX."""
     if sys.platform != "win32":
+        try:
+            os.chmod(path, 0o700 if is_dir else 0o600)
+        except OSError:
+            pass
         return
     perm = "(OI)(CI)F" if is_dir else "(F)"
     try:
@@ -738,10 +756,10 @@ def build_reboot_resume_task_script(
     interactive_user: Optional[str] = None,
 ) -> str:
     """Generate the PowerShell script registering FixAI_RebootResume for the active user."""
-    escaped_exe = app_executable.replace("'", "''")
-    escaped_tid = thread_id.replace("'", "''")
+    escaped_exe = escape_ps_single_quoted(app_executable)
+    escaped_tid = escape_ps_single_quoted(thread_id)
     if interactive_user:
-        escaped_user = interactive_user.replace("'", "''")
+        escaped_user = escape_ps_single_quoted(interactive_user)
         user_expr = f"$user = '{escaped_user}'"
     else:
         user_expr = '$user = "$env:USERDOMAIN\\$env:USERNAME"'
